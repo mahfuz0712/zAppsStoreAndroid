@@ -152,7 +152,18 @@ fun SignUpScreen(onComplete: () -> Unit, onSignIn: () -> Unit, onBack: () -> Uni
             Text(if (loading) "PLEASE WAIT…" else if (otpStage) "VERIFY EMAIL" else "CREATE ACCOUNT")
         }
         if (otpStage) TextButton(onClick = {
-            scope.launch { loading = true; error = null; try { ApiClient.authApi.resendOtp(ResendOtpRequest(email.trim())) } catch (e: Exception) { error = e.message }; finally { loading = false } }
+            scope.launch {
+                loading = true
+                error = null
+                try {
+                    val result = ApiClient.authApi.resendOtp(ResendOtpRequest(email.trim()))
+                    if (!result.success) error = result.message ?: "Could not resend verification code."
+                } catch (e: Exception) {
+                    error = e.message ?: "Could not resend verification code."
+                } finally {
+                    loading = false
+                }
+            }
         }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("RESEND CODE", color = AccountBlue) }
         TextButton(onClick = onSignIn, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("ALREADY REGISTERED? SIGN IN", color = AccountBlue) }
         TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("BACK TO STORE", color = AccountMuted) }
