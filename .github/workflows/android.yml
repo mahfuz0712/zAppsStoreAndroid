@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      slug: ${{ steps.meta.outputs.slug }}
       publish: ${{ steps.release.outputs.publish }}
     steps:
       - name: Checkout
@@ -36,6 +37,9 @@ jobs:
           version=$(jq -er '.version' metadata.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::metadata.json version must be MAJOR.MINOR.PATCH"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          slug=$(jq -r '.name | ascii_downcase | gsub("[^a-z0-9]+"; "-") | gsub("^-|-$"; "")' metadata.json)
+          [[ -n "$slug" ]] || { echo "::error::metadata.json name must produce a valid release filename"; exit 1; }
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
 
       # A new metadata version without a corresponding release tag automatically starts a release.
       - name: Detect new metadata version
@@ -45,19 +49,16 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         shell: bash
         run: |
-          set +e
-          git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null
-          status=$?
-          set -e
-          if [[ "$status" -eq 2 ]]; then
-            echo "New Store version detected: $VERSION"
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$status" -eq 0 ]]; then
-            echo "Version v$VERSION already has a release. Running debug build only."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
+          tags=$(git ls-remote --tags origin "refs/tags/$VERSION" "refs/tags/v$VERSION") || {
             echo "::error::Unable to check remote version tags."
             exit 1
+          }
+          if [[ -n "$tags" ]]; then
+            echo "Version $VERSION already has a release tag. Running debug build only."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New Store version detected: $VERSION"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up JDK 17
@@ -147,8 +148,11 @@ jobs:
         run: |
           apk=$(find release -name '*.apk' -print -quit)
           test -n "$apk"
-          gh release create "v$VERSION" "$apk" \
+          slug="${{ needs.build.outputs.slug }}"
+          filename="$slug-arm64-v8a-$VERSION.apk"
+          mv "$apk" "$filename"
+          gh release create "$VERSION" "$filename" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "zApps Store Android $VERSION" \
+            --title "zApps Store $VERSION" \
             --generate-notes
