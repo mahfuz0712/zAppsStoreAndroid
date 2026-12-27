@@ -57,7 +57,7 @@ jobs:
             echo "New Store version detected: $VERSION"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           elif [[ "$status" -eq 0 ]]; then
-            echo "Version v$VERSION already has a release. Running debug build only."
+            echo "Version $VERSION already has a release. Running debug build only."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Unable to check remote version tags."
@@ -154,8 +154,8 @@ jobs:
           slug="${{ needs.build.outputs.slug }}"
           filename="$slug-arm64-v8a-$VERSION.apk"
           mv "$apk" "$filename"
-          gh release create "$VERSION" "$filename" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --target "$GITHUB_SHA" \\
-            --title "zApps Store $VERSION" \\
+          gh release create "$VERSION" "$filename" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "zApps Store $VERSION" \
             --generate-notes
