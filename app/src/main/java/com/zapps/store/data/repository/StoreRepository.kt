@@ -3,6 +3,7 @@ package com.zapps.store.data.repository
 import com.google.gson.JsonParseException
 import com.zapps.store.data.model.StoreApp
 import com.zapps.store.data.remote.StoreApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import retrofit2.HttpException
 import java.io.IOException
@@ -28,6 +29,8 @@ class StoreRepository(private val api: StoreApi) {
         } else {
             Result.success(response.data.orEmpty())
         }
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: Exception) {
         Result.failure(IllegalStateException(error.toStoreMessage(), error))
     }
