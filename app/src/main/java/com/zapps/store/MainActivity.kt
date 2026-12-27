@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
 private fun StoreAppRoot(packageManager: PackageManager) {
     var screen by remember { mutableStateOf("store") }
     var user by remember { mutableStateOf<com.zapps.store.data.model.UserProfile?>(null) }
+    val accountScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (ApiClient.hasAccessToken()) {
             runCatching {
@@ -76,9 +77,9 @@ private fun StoreAppRoot(packageManager: PackageManager) {
     when (screen) {
         "signin" -> SignInScreen(onSignedIn = { user = it; screen = "dashboard" }, onSignUp = { screen = "signup" }, onBack = { screen = "store" })
         "signup" -> SignUpScreen(onComplete = { screen = "signin" }, onSignIn = { screen = "signin" }, onBack = { screen = "store" })
-        "dashboard" -> user?.let { profile -> RoleDashboardScreen(profile, onStore = { screen = "store" }, onSignOut = {
-            kotlinx.coroutines.MainScope().launch { runCatching { ApiClient.authApi.signOut() }; ApiClient.clearSession(); user = null; screen = "store" }
-        }) } ?: run { screen = "signin"; StoreHome(packageManager, onAccountClick = { screen = "signin" }) }
+        "dashboard" -> if (user != null) RoleDashboardScreen(user!!, onStore = { screen = "store" }, onSignOut = {
+            accountScope.launch { runCatching { ApiClient.authApi.signOut() }; ApiClient.clearSession(); user = null; screen = "store" }
+        }) else SignInScreen(onSignedIn = { user = it; screen = "dashboard" }, onSignUp = { screen = "signup" }, onBack = { screen = "store" })
         else -> StoreHome(packageManager, onAccountClick = { screen = if (user == null) "signin" else "dashboard" })
     }
 }
