@@ -8,6 +8,7 @@ data class ApiEnvelope<T>(
 
 data class StoreApp(
     val _id: String = "",
+    val packageName: String = "",
     val name: String = "Unknown app",
     val description: String = "",
     val version: String = "",
