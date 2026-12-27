@@ -1,6 +1,7 @@
 package com.zapps.store.data.remote
 
 import android.content.Context
+import com.zapps.store.BuildConfig
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
