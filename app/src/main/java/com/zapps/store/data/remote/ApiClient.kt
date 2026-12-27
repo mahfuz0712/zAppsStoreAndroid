@@ -9,14 +9,18 @@ import java.util.concurrent.TimeUnit
 
 object ApiClient {
     private val logging = HttpLoggingInterceptor().apply {
+        // Keep request details out of release logs; BASIC logging helps diagnose debug builds.
         level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
         else HttpLoggingInterceptor.Level.NONE
     }
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .callTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        // Render free instances may need time to wake before the API responds.
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
+        .callTimeout(120, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .addInterceptor(logging)
         .build()
 
