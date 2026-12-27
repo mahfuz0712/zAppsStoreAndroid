@@ -48,10 +48,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(5, 10, 16)
         window.navigationBarColor = android.graphics.Color.rgb(5, 10, 16)
+        ApiClient.initialize(applicationContext)
         setContent {
             MaterialTheme {
                 Surface(color = VoidBlack, modifier = Modifier.fillMaxSize()) {
-                    StoreHome(packageManager)
+                    StoreAppRoot(packageManager)
                 }
             }
         }
@@ -59,7 +60,32 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun StoreHome(packageManager: PackageManager) {
+private fun StoreAppRoot(packageManager: PackageManager) {
+    var screen by remember { mutableStateOf("store") }
+    var user by remember { mutableStateOf<com.zapps.store.data.model.UserProfile?>(null) }
+    val accountScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        if (ApiClient.hasAccessToken()) {
+            runCatching {
+                val refreshed = ApiClient.authApi.refresh().data?.accessToken
+                if (!refreshed.isNullOrBlank()) ApiClient.saveAccessToken(refreshed)
+                ApiClient.authApi.getMe().data
+            }.onSuccess { profile -> user = profile; if (profile != null) screen = "dashboard" }
+                .onFailure { ApiClient.clearSession() }
+        }
+    }
+    when (screen) {
+        "signin" -> SignInScreen(onSignedIn = { user = it; screen = "dashboard" }, onSignUp = { screen = "signup" }, onBack = { screen = "store" })
+        "signup" -> SignUpScreen(onComplete = { screen = "signin" }, onSignIn = { screen = "signin" }, onBack = { screen = "store" })
+        "dashboard" -> if (user != null) RoleDashboardScreen(user!!, onStore = { screen = "store" }, onSignOut = {
+            accountScope.launch { runCatching { ApiClient.authApi.signOut() }; ApiClient.clearSession(); user = null; screen = "store" }
+        }) else SignInScreen(onSignedIn = { user = it; screen = "dashboard" }, onSignUp = { screen = "signup" }, onBack = { screen = "store" })
+        else -> StoreHome(packageManager, onAccountClick = { screen = if (user == null) "signin" else "dashboard" })
+    }
+}
+
+@Composable
+private fun StoreHome(packageManager: PackageManager, onAccountClick: () -> Unit) {
     val scope = rememberCoroutineScope()
     var apps by remember { mutableStateOf<List<StoreApp>>(emptyList()) }
     var installed by remember { mutableStateOf<Map<String, InstalledVersion>>(emptyMap()) }
@@ -120,8 +146,11 @@ private fun StoreHome(packageManager: PackageManager) {
                 Text("zApps", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
                 Text("APPLICATION NETWORK  /  01", color = ElectricBlue, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-            Box(Modifier.size(42.dp).background(Panel, CutCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = ElectricBlue)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(42.dp).background(Panel, CutCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = ElectricBlue)
+                }
+                TextButton(onClick = onAccountClick) { Text("ACCOUNT", color = ElectricBlue, fontSize = 10.sp) }
             }
         }
 

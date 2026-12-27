@@ -23,5 +23,6 @@ data class StoreApp(
     val containsAds: Boolean = false,
     val isPaid: Boolean = false,
     val price: Double = 0.0,
-    val currency: String = "BDT"
+    val currency: String = "BDT",
+    val status: String = "live"
 )
