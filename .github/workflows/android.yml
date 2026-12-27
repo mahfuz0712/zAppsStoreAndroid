@@ -3,7 +3,6 @@ name: zApps Store Android
 on:
   push:
     branches: [ main ]
-    tags: [ "v*" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -23,10 +22,12 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      publish: ${{ steps.meta.outputs.publish }}
+      publish: ${{ steps.release.outputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Read and validate metadata
         id: meta
@@ -35,11 +36,28 @@ jobs:
           version=$(jq -er '.version' metadata.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::metadata.json version must be MAJOR.MINOR.PATCH"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            [[ "${GITHUB_REF_NAME#v}" == "$version" ]] || { echo "::error::Tag version must match metadata.json"; exit 1; }
+
+      # A new metadata version without a corresponding release tag automatically starts a release.
+      - name: Detect new metadata version
+        id: release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set +e
+          git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null
+          status=$?
+          set -e
+          if [[ "$status" -eq 2 ]]; then
+            echo "New Store version detected: $VERSION"
             echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [[ "$status" -eq 0 ]]; then
+            echo "Version v$VERSION already has a release. Running debug build only."
             echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unable to check remote version tags."
+            exit 1
           fi
 
       - name: Set up JDK 17
@@ -62,7 +80,7 @@ jobs:
           gradle-version: "8.13"
 
       - name: Prepare release signing
-        if: steps.meta.outputs.publish == 'true' || inputs.build_type == 'release'
+        if: steps.release.outputs.publish == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         env:
           KEYSTORE_BASE64: ${{ secrets.ZAPPS_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ZAPPS_KEYSTORE_PASSWORD }}
@@ -82,15 +100,15 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build and test debug
-        if: steps.meta.outputs.publish != 'true' && inputs.build_type != 'release'
+        if: steps.release.outputs.publish != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
 
       - name: Build release
-        if: steps.meta.outputs.publish == 'true' || inputs.build_type == 'release'
+        if: steps.release.outputs.publish == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         run: gradle --no-daemon assembleRelease --stacktrace
 
       - name: Upload debug APK
-        if: steps.meta.outputs.publish != 'true' && inputs.build_type != 'release'
+        if: steps.release.outputs.publish != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         uses: actions/upload-artifact@v4
         with:
           name: zapps-store-${{ steps.meta.outputs.version }}-debug
@@ -99,7 +117,7 @@ jobs:
           retention-days: 14
 
       - name: Upload release APK
-        if: steps.meta.outputs.publish == 'true' || inputs.build_type == 'release'
+        if: steps.release.outputs.publish == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_type == 'release')
         uses: actions/upload-artifact@v4
         with:
           name: zapps-store-${{ steps.meta.outputs.version }}-release
@@ -113,17 +131,24 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    concurrency:
+      group: zapps-store-release-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: zapps-store-${{ needs.build.outputs.version }}-release
           path: release
 
-      - name: Publish GitHub Release
+      - name: Publish versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           apk=$(find release -name '*.apk' -print -quit)
           test -n "$apk"
-          gh release create "v$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "zApps Store Android $VERSION" --generate-notes
+          gh release create "v$VERSION" "$apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "zApps Store Android $VERSION" \
+            --generate-notes
