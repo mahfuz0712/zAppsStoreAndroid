@@ -10,9 +10,23 @@ Native Android client for [zApps Store](https://zappsstore-frontend.onrender.com
 - Follow metadata-driven versioning and GitHub Actions release automation.
 - Never commit signing credentials or keystores.
 
-## Status
+## Features
 
-Project initialization. API integration and native feature implementation are in progress.
+- Browse, search and filter apps and games; details, screenshots, releases, likes and reviews.
+- In-app downloads with progress, then the Android installer.
+- My Apps: store apps installed on the device, with an Update button for newer releases.
+- Notifications for app updates (checked about every 6 hours) and account activity.
+- Accounts: email, Google and GitHub sign-in, two-factor, password reset, profile and settings.
+- Paid apps: payment methods, checkout and purchase history.
+- Developer dashboard and admin tools.
+
+Google and GitHub sign-in need a backend that includes zAppsStore pull request 35.
+
+Update detection matches `packageName` from an app's `metadata.json`, or the package of an APK downloaded through this app.
+
+## Releasing
+
+Raise `version` in `metadata.json` and merge to `main`. GitHub Actions builds, signs and publishes the release.
 
 ## Build
 
