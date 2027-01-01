@@ -28,6 +28,9 @@ data class StoreApp(
     val price: Double = 0.0,
     val currency: String = "BDT",
     val githubRepoUrl: String = "",
+    val githubUsername: String = "",
+    val repoName: String = "",
+    val downloadFiles: List<ReleaseAsset> = emptyList(),
     val createdAt: String = "",
     // A user object on public endpoints, a plain id on the developer's own list.
     val developer: JsonElement? = null

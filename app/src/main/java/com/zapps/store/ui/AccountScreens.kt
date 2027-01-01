@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
@@ -79,8 +78,7 @@ fun AccountScreen(go: (String) -> Unit) {
                 DeveloperSection(me, go)
                 if (me.isAdmin) {
                     SectionLabel("Administration")
-                    MenuRow(Icons.Rounded.Group, "Users", "Roles, access and developer requests") { go("admin-users") }
-                    MenuRow(Icons.Rounded.AdminPanelSettings, "Apps", "Review and publish submissions") { go("admin-apps") }
+                    MenuRow(Icons.Rounded.AdminPanelSettings, "Admin dashboard", "Approvals, users and apps") { go("admin") }
                 }
                 SecondaryButton("SIGN OUT", Modifier.fillMaxWidth(), !action.busy) { action.start { Session.signOut(context) } }
                 SecondaryButton("SIGN OUT OF ALL DEVICES", Modifier.fillMaxWidth(), !action.busy, danger = true) { confirmAll = true }
@@ -172,7 +170,7 @@ fun ProfileScreen(user: User, back: () -> Unit) {
     }
 }
 
-private fun copy(context: Context, text: String) {
+fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("zApps Store", text))
 }
 
@@ -216,12 +214,12 @@ fun SecurityScreen(user: User, back: () -> Unit) {
                 Text("1. Add this key to your authenticator app.")
                 SelectionContainer { Text(pending.secret, fontFamily = FontFamily.Monospace) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("COPY KEY") { copy(context, pending.secret) }
+                    SecondaryButton("COPY KEY") { copyText(context, pending.secret) }
                     SecondaryButton("OPEN APP") { browse(context, pending.provisioningUri) }
                 }
                 Text("2. Save these backup codes somewhere safe. They are shown only once.")
                 SelectionContainer { Text(pending.backupCodes.joinToString("\n"), fontFamily = FontFamily.Monospace) }
-                SecondaryButton("COPY CODES") { copy(context, pending.backupCodes.joinToString("\n")) }
+                SecondaryButton("COPY CODES") { copyText(context, pending.backupCodes.joinToString("\n")) }
                 Text("3. Enter the 6 digit code.")
                 Field("Code", code, { code = it.take(6) }, keyboard = KeyboardType.Number)
                 PrimaryButton("TURN ON", enabled = !action.busy && code.length == 6) {

@@ -12,7 +12,8 @@ val appVersion = metadata["version"] as String
 require(Regex("^\\d+\\.\\d+\\.\\d+$").matches(appVersion)) {
     "metadata.json version must use MAJOR.MINOR.PATCH"
 }
-val versionCodeValue = appVersion.split(".").let {
+// A build named 1.1.0 (code 10100) was withdrawn. The offset lets later 1.0.x builds install over it.
+val versionCodeValue = 100_000 + appVersion.split(".").let {
     it[0].toInt() * 10000 + it[1].toInt() * 100 + it[2].toInt()
 }
 
@@ -53,6 +54,7 @@ android {
         versionCode = versionCodeValue
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resValue("string", "account_type", "com.zapps.store")
         buildConfigField("String", "API_BASE_URL", "\"https://zappsstore.onrender.com/\"")
         firebaseValues().forEach { (name, value) -> buildConfigField("String", "FIREBASE_$name", "\"$value\"") }
     }
@@ -71,6 +73,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            resValue("string", "account_type", "com.zapps.store.debug")
             versionNameSuffix = "-debug"
         }
         release {

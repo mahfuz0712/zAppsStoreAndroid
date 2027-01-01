@@ -34,7 +34,7 @@ Debug builds share these settings.
 
 ## Releasing
 
-Raise `version` in `metadata.json` and merge to `main`. GitHub Actions builds, signs and publishes the release.
+Raise the patch number of `version` in `metadata.json` (1.0.0, 1.0.1, 1.0.2) and merge to `main`. GitHub Actions builds, signs and publishes the release.
 
 ## Build
 

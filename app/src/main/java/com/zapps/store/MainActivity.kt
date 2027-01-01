@@ -36,9 +36,14 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33 && !Notifications.allowed(this)) {
                 askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            lifecycleScope.launch { runCatching { Session.load() } }
         }
         setContent { StoreTheme { StoreUi(destination) } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Session.checkAccount()
+        lifecycleScope.launch { runCatching { Session.load() } }
     }
 
     // Newly installed or removed apps change which releases to listen for.

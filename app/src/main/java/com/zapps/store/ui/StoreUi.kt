@@ -1,8 +1,21 @@
 package com.zapps.store.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -21,12 +34,36 @@ import com.zapps.store.core.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-private val bottomTabs = listOf(
-    Triple("store", "Store", Icons.Rounded.Explore),
-    Triple("myapps", "My Apps", Icons.Rounded.SystemUpdate),
-    Triple("alerts", "Alerts", Icons.Rounded.Notifications),
-    Triple("account", "Account", Icons.Rounded.Person)
+private class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val allTabs = listOf(
+    Tab("apps", "APPS", Icons.Rounded.Apps),
+    Tab("games", "GAMES", Icons.Rounded.SportsEsports),
+    Tab("myapps", "MY APPS", Icons.Rounded.SystemUpdate),
+    Tab("alerts", "ALERTS", Icons.Rounded.Notifications),
+    Tab("account", "ACCOUNT", Icons.Rounded.Person)
 )
+
+@Composable
+private fun KeyBar(tabs: List<Tab>, route: String, open: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(PanelColor).navigationBarsPadding().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tabs.forEach { tab ->
+            val selected = tab.route == route
+            val tone = if (selected) Blue else Muted
+            Column(
+                Modifier.weight(1f).clip(Cut)
+                    .background(Blue.copy(alpha = if (selected) 0.18f else 0.03f))
+                    .border(1.dp, Blue.copy(alpha = if (selected) 0.8f else 0.2f), Cut)
+                    .selectable(selected, role = Role.Tab) { open(tab.route) }
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(tab.icon, null, tint = tone, modifier = Modifier.size(20.dp))
+                Text(tab.label, color = tone, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
 
 private fun NavHostController.openTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -44,29 +81,32 @@ fun StoreUi(destination: MutableStateFlow<String?>) {
     }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val wanted by destination.collectAsState()
+    val user by Session.user.collectAsState()
+    val tabs = allTabs.filter { it.route != "alerts" || user != null }
 
     LaunchedEffect(wanted) {
-        wanted?.let {
-            nav.openTab(it)
+        wanted?.let { target ->
+            if (allTabs.any { it.route == target }) nav.openTab(target) else nav.navigate(target) { launchSingleTop = true }
             destination.value = null
         }
     }
+    // Signing out while on Alerts leaves a tab that no longer exists.
+    LaunchedEffect(user, route) {
+        if (user == null && route == "alerts") nav.openTab("apps")
+    }
 
     CompositionLocalProvider(LocalMessage provides message) {
-        Scaffold(
-            containerColor = Black,
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                if (bottomTabs.any { it.first == route }) NavigationBar(containerColor = PanelColor) {
-                    bottomTabs.forEach { (target, label, icon) ->
-                        NavigationBarItem(route == target, { nav.openTab(target) }, { Icon(icon, label) }, label = { Text(label) })
-                    }
+        HudBackground(Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentColor = Ink,
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = { if (tabs.any { it.route == route }) KeyBar(tabs, route.orEmpty()) { nav.openTab(it) } }
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    StoreNavigation(nav)
+                    DownloadOverlay(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
                 }
-            }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                StoreNavigation(nav)
-                DownloadOverlay(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
             }
         }
     }
@@ -78,8 +118,13 @@ private fun StoreNavigation(nav: NavHostController) {
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     val user by Session.user.collectAsState()
 
-    NavHost(nav, startDestination = "store") {
-        composable("store") { BrowseScreen(go) }
+    NavHost(
+        nav, startDestination = "apps",
+        enterTransition = { fadeIn(tween(150)) }, exitTransition = { fadeOut(tween(100)) },
+        popEnterTransition = { fadeIn(tween(150)) }, popExitTransition = { fadeOut(tween(100)) }
+    ) {
+        composable("apps") { BrowseScreen("app", go) }
+        composable("games") { BrowseScreen("game", go) }
         composable("myapps") { MyAppsScreen(go) }
         composable("alerts") { NotificationsScreen(go) }
         composable("account") { AccountScreen(go) }
@@ -103,8 +148,9 @@ private fun StoreNavigation(nav: NavHostController) {
         signedIn("settings") { SettingsScreen(it, back) }
         signedIn("billing") { BillingScreen(back) }
         signedIn("liked") { LikedAppsScreen(back, go) }
-        signedIn("developer-dashboard") { DeveloperDashboard(it, back, go) }
+        signedIn("developer-dashboard") { if (it.isDeveloper) DeveloperDashboard(it, back, go) else Page("Not allowed", back) {} }
         signedIn("add-app") { AddAppScreen(it, back) }
+        signedIn("admin") { if (it.isAdmin) AdminDashboard(back, go) else Page("Not allowed", back) {} }
         signedIn("admin-users") { if (it.isAdmin) AdminUsersScreen(it, back) else Page("Not allowed", back) {} }
         signedIn("admin-apps") { if (it.isAdmin) AdminAppsScreen(back, go) else Page("Not allowed", back) {} }
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import com.google.gson.Gson
 import com.zapps.store.BuildConfig
 import com.zapps.store.data.Api
 import com.zapps.store.data.ApiException
@@ -19,13 +20,33 @@ object Session {
     private val current = MutableStateFlow<User?>(null)
     val user: StateFlow<User?> = current
 
-    fun initialize() {
-        Api.onSessionExpired = { current.value = null }
+    private lateinit var app: Context
+
+    private fun profile() = app.getSharedPreferences("zapps_profile", Context.MODE_PRIVATE)
+
+    /** The saved profile is shown at once, so a slow or sleeping server never looks like a sign out. */
+    fun initialize(context: Context) {
+        app = context.applicationContext
+        Api.onSessionExpired = { drop() }
+        if (Api.accessToken.isNotBlank()) {
+            current.value = profile().getString("user", null)
+                ?.let { runCatching { Gson().fromJson(it, User::class.java) }.getOrNull() }
+        }
+    }
+
+    /** Removing the account in Android settings signs the app out. */
+    fun checkAccount() {
+        if (current.value != null && profile().getBoolean("listed", false) && !Accounts.exists(app)) forget()
     }
 
     suspend fun load() {
         if (Api.accessToken.isBlank()) return
-        current.value = fetch { me() }
+        val user = fetch { me() }
+        // The session may have ended while the request was in flight.
+        if (Api.accessToken.isBlank()) return
+        current.value = user
+        Accounts.add(app, user.email)
+        profile().edit().putString("user", Gson().toJson(user)).putBoolean("listed", Accounts.exists(app)).apply()
         Push.register()
     }
 
@@ -44,7 +65,13 @@ object Session {
 
     fun forget() {
         Api.clear()
+        drop()
+    }
+
+    private fun drop() {
         current.value = null
+        profile().edit().clear().apply()
+        Accounts.removeAll(app)
     }
 
     // ── Google and GitHub sign in happen in the browser ─────────────────────

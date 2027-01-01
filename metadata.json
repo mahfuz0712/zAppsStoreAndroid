@@ -1,7 +1,7 @@
 {
   "name": "zApps Store",
   "slug": "zapps-store",
-  "version": "1.1.0",
+  "version": "1.0.1",
   "packageName": "com.zapps.store",
   "description": "Native Android app marketplace for discovering and downloading Android apps and games.",
   "ageRating": "3+",

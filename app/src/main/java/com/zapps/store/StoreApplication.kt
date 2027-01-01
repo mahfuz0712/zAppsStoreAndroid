@@ -12,7 +12,7 @@ class StoreApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Api.initialize(this)
-        Session.initialize()
+        Session.initialize(this)
         Push.initialize(this)
         Notifications.createChannels(this)
         Downloads.cleanUp(this)
