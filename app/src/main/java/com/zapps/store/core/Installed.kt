@@ -32,6 +32,14 @@ object Installed {
         }
     }
 
+    /** The installed version of one store app, or null when it is not on this device. */
+    @Suppress("DEPRECATION")
+    fun find(context: Context, appId: String, packageName: String): String? {
+        val name = packageName.ifBlank { records(context).getString(appId, "").orEmpty() }
+        return context.packageManager.getInstalledPackages(0)
+            .firstOrNull { it.packageName.equals(name, ignoreCase = true) }?.versionName
+    }
+
     fun open(context: Context, packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

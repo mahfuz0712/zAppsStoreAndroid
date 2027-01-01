@@ -26,6 +26,7 @@ object Session {
     suspend fun load() {
         if (Api.accessToken.isBlank()) return
         current.value = fetch { me() }
+        Push.register()
     }
 
     suspend fun complete(token: String) {
@@ -34,7 +35,8 @@ object Session {
         load()
     }
 
-    suspend fun signOut(everywhere: Boolean = false) {
+    suspend fun signOut(context: Context, everywhere: Boolean = false) {
+        Push.unregister(context)
         // The device is signed out even if the server cannot be reached.
         if (everywhere) send { signOutEverywhere() } else runCatching { send { signOut() } }
         forget()

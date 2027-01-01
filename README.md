@@ -15,7 +15,7 @@ Native Android client for [zApps Store](https://zappsstore-frontend.onrender.com
 - Browse, search and filter apps and games; details, screenshots, releases, likes and reviews.
 - In-app downloads with progress, then the Android installer.
 - My Apps: store apps installed on the device, with an Update button for newer releases.
-- Notifications for app updates (checked about every 6 hours) and account activity.
+- Notifications for app updates and account activity: instant with Firebase, otherwise checked about every 6 hours.
 - Accounts: email, Google and GitHub sign-in, two-factor, password reset, profile and settings.
 - Paid apps: payment methods, checkout and purchase history.
 - Developer dashboard and admin tools.
@@ -23,6 +23,14 @@ Native Android client for [zApps Store](https://zappsstore-frontend.onrender.com
 Google and GitHub sign-in need a backend that includes zAppsStore pull request 35.
 
 Update detection matches `packageName` from an app's `metadata.json`, or the package of an APK downloaded through this app.
+
+## Instant notifications (Firebase Cloud Messaging)
+
+1. Create a project at https://console.firebase.google.com and add an Android app with package `com.zapps.store`.
+2. Download its `google-services.json` into `app/` and commit it.
+3. In Project settings, Service accounts, generate a private key. Set the whole file as `FIREBASE_SERVICE_ACCOUNT` on the backend server. Never commit this key.
+
+Debug builds share these settings.
 
 ## Releasing
 
