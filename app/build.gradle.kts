@@ -23,6 +23,25 @@ val keyAliasValue = env("ZAPPS_KEY_ALIAS")
 val keyPasswordValue = env("ZAPPS_KEY_PASSWORD")
 val hasReleaseSigning = listOf(storeFilePath, storePasswordValue, keyAliasValue, keyPasswordValue).all { it != null }
 
+// Push is on when app/google-services.json is present; the file is read directly, without the plugin.
+fun firebaseValues(): Map<String, String> {
+    val file = file("google-services.json")
+    val empty = listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").associateWith { "" }
+    if (!file.exists()) return empty
+    val root = JsonSlurper().parse(file) as Map<*, *>
+    val project = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).map { it as Map<*, *> }.firstOrNull {
+        val info = it["client_info"] as Map<*, *>
+        (info["android_client_info"] as Map<*, *>)["package_name"] == "com.zapps.store"
+    } ?: error("google-services.json has no Android app with package com.zapps.store")
+    return mapOf(
+        "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String,
+        "API_KEY" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String,
+        "PROJECT_ID" to project["project_id"] as String,
+        "SENDER_ID" to project["project_number"] as String
+    )
+}
+
 android {
     namespace = "com.zapps.store"
     compileSdk = 36
@@ -35,6 +54,7 @@ android {
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"https://zappsstore.onrender.com/\"")
+        firebaseValues().forEach { (name, value) -> buildConfigField("String", "FIREBASE_$name", "\"$value\"") }
     }
 
     signingConfigs {
@@ -96,6 +116,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.work.runtime)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)

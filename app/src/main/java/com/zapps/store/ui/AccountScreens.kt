@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zapps.store.BuildConfig
+import com.zapps.store.core.Push
 import com.zapps.store.core.Session
 import com.zapps.store.core.UpdateWorker
 import com.zapps.store.core.browse
@@ -81,7 +82,7 @@ fun AccountScreen(go: (String) -> Unit) {
                     MenuRow(Icons.Rounded.Group, "Users", "Roles, access and developer requests") { go("admin-users") }
                     MenuRow(Icons.Rounded.AdminPanelSettings, "Apps", "Review and publish submissions") { go("admin-apps") }
                 }
-                SecondaryButton("SIGN OUT", Modifier.fillMaxWidth(), !action.busy) { action.start { Session.signOut() } }
+                SecondaryButton("SIGN OUT", Modifier.fillMaxWidth(), !action.busy) { action.start { Session.signOut(context) } }
                 SecondaryButton("SIGN OUT OF ALL DEVICES", Modifier.fillMaxWidth(), !action.busy, danger = true) { confirmAll = true }
             }
             SectionLabel("About")
@@ -92,7 +93,7 @@ fun AccountScreen(go: (String) -> Unit) {
         }
     }
     if (confirmAll) Confirm("Sign out everywhere?", "Every device will need to sign in again.", "SIGN OUT", { confirmAll = false }) {
-        action.start { Session.signOut(everywhere = true) }
+        action.start { Session.signOut(context, everywhere = true) }
     }
 }
 
@@ -283,7 +284,7 @@ fun SettingsScreen(user: User, back: () -> Unit) {
         SecondaryButton("DELETE ACCOUNT", danger = true, enabled = !action.busy) { deleting = true }
     }
     if (deleting) Confirm("Delete your account?", "This cannot be undone.", "DELETE", { deleting = false }) {
-        action.start { send { deleteAccount() }; Session.forget() }
+        action.start { Push.unregister(context); send { deleteAccount() }; Session.forget() }
     }
 }
 
