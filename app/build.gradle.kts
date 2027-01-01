@@ -100,6 +100,8 @@ kotlin {
 }
 
 dependencies {
+    // Firebase pulls in an old Fragment that breaks the permission request API.
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
