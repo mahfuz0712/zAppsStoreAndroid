@@ -1,10 +1,13 @@
 {
   "name": "zApps Store",
-  "slug": "zapps-store",
-  "version": "1.0.1",
   "packageName": "com.zapps.store",
+  "version": "1.0.1",
+  "slug": "zapps-store",
   "description": "Native Android app marketplace for discovering and downloading Android apps and games.",
   "ageRating": "3+",
   "category": "Applications",
-  "type": "app"
+  "type": "app",
+  "containsAds": false,
+  "isPaid": false,
+  "author": "Mohammad Mahfuz Rahman"
 }
