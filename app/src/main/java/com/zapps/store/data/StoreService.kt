@@ -5,6 +5,7 @@ import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -69,6 +70,10 @@ interface StoreService {
     @PATCH("notifications/read-all") suspend fun readAllNotifications(): Done
     @PATCH("notifications/{id}/read") suspend fun readNotification(@Path("id") id: String): Done
     @DELETE("notifications/{id}") suspend fun deleteNotification(@Path("id") id: String): Done
+
+    // Push
+    @POST("devices") suspend fun registerDevice(@Body body: Body_): Done
+    @HTTP(method = "DELETE", path = "devices", hasBody = true) suspend fun removeDevice(@Body body: Body_): Done
 
     // Payments
     @GET("payment-methods") suspend fun paymentMethods(): ApiEnvelope<List<PaymentMethod>>

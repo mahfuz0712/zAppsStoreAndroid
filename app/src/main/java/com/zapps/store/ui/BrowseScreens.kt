@@ -9,6 +9,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,55 +21,92 @@ import com.zapps.store.core.Session
 import com.zapps.store.data.StoreApp
 import com.zapps.store.data.fetch
 
+/** A grid of cards that fills the screen. */
 @Composable
-fun AppList(apps: List<StoreApp>, go: (String) -> Unit, emptyText: String) {
+fun AppGrid(apps: List<StoreApp>, go: (String) -> Unit, emptyText: String) {
+    val columns = gridColumns()
     if (apps.isEmpty()) Empty(emptyText)
-    else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(apps, key = { it._id }) { app -> AppRow(app, onClick = { go("app/${app._id}") }) }
+    else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(apps.chunked(columns)) { row ->
+            GridRow(row, columns) { app, modifier -> AppCard(app, modifier, { go("app/${app._id}") }) }
+        }
     }
 }
 
+private class Shelf(val title: String, val apps: List<StoreApp>, val category: String? = null)
+
 @Composable
-fun BrowseScreen(go: (String) -> Unit) {
-    var type by rememberSaveable { mutableStateOf("Apps") }
+private fun Featured(app: StoreApp, onClick: () -> Unit) {
+    Panel(onClick = onClick) {
+        SectionLabel("Featured")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AppIcon(app.icon, app.name, 84)
+            Column(Modifier.weight(1f)) {
+                Text(app.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(app.description, color = Muted, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("★ %.1f · %d downloads".format(app.averageRating, app.downloadCount), color = Accent, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** The Apps or Games tab, by [type]. */
+@Composable
+fun BrowseScreen(type: String, go: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("All") }
-    var sort by rememberSaveable { mutableStateOf("Popular") }
     val catalog = load(Unit) { fetch { apps() } }
+    val title = if (type == "game") "Games" else "Apps"
+    val columns = gridColumns()
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("zApps Store") {
+        ScreenTitle(title) {
             IconButton(catalog.reload) { Icon(Icons.Rounded.Refresh, "Refresh", tint = Blue) }
             IconButton({ go(if (Session.user.value == null) "signin" else "liked") }) { Icon(Icons.Rounded.Favorite, "Liked apps", tint = Blue) }
         }
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search apps and games") }
-            )
-            Chips(listOf("Apps", "Games"), type) { type = it; category = "All" }
-            Chips(listOf("Popular", "Newest", "Top rated"), sort) { sort = it }
-        }
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = Cut,
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Blue) }, placeholder = { Text("Search ${title.lowercase()}") }
+        )
         LoadedContent(catalog) { all ->
-            val ofType = all.filter { it.type == if (type == "Games") "game" else "app" }
-            val categories = listOf("All") + ofType.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
-            val shown = ofType
+            val ofType = all.filter { it.type == type }
+            val categories = ofType.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+            val matches = ofType
                 .filter { category == "All" || it.category == category }
                 .filter { app ->
                     query.isBlank() || listOf(app.name, app.description, app.category, app.developerName, app.tags.joinToString(" "))
                         .any { it.contains(query.trim(), ignoreCase = true) }
                 }
-                .let { list ->
-                    when (sort) {
-                        "Newest" -> list.sortedByDescending { it.createdAt }
-                        "Top rated" -> list.sortedByDescending { it.averageRating }
-                        else -> list.sortedByDescending { it.downloadCount }
+            val filtering = query.isNotBlank() || category != "All"
+            val popular = ofType.sortedByDescending { it.downloadCount }
+            val shelves = if (filtering) emptyList() else buildList {
+                add(Shelf("Popular", popular.take(12)))
+                add(Shelf("New", ofType.sortedByDescending { it.createdAt }.take(12)))
+                add(Shelf("Top rated", ofType.filter { it.reviewCount > 0 }.sortedByDescending { it.averageRating }.take(12)))
+                categories.forEach { name -> add(Shelf(name, popular.filter { it.category == name }, name)) }
+            }.filter { it.apps.isNotEmpty() }
+
+            Column {
+                if (categories.isNotEmpty()) Box(Modifier.padding(horizontal = 12.dp)) { Chips(listOf("All") + categories, category) { category = it } }
+                if (ofType.isEmpty()) Empty("No ${title.lowercase()} in the store yet.")
+                else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!filtering) item { popular.first().let { app -> Featured(app) { go("app/${app._id}") } } }
+                    items(shelves, key = { "shelf-${it.category ?: ("_" + it.title)}" }) { shelf ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { SectionLabel(shelf.title) }
+                                shelf.category?.let { name -> TextButton({ category = name }) { Text("SEE ALL") } }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(shelf.apps, key = { it._id }) { app -> AppCard(app, Modifier.width(128.dp), { go("app/${app._id}") }) }
+                            }
+                        }
+                    }
+                    item { SectionLabel(if (filtering) "${matches.size} result(s)" else "All ${title.lowercase()}") }
+                    items(matches.sortedBy { it.name.lowercase() }.chunked(columns)) { row ->
+                        GridRow(row, columns) { app, modifier -> AppCard(app, modifier, { go("app/${app._id}") }) }
                     }
                 }
-            Column {
-                if (categories.size > 2) Box(Modifier.padding(horizontal = 16.dp)) { Chips(categories, category) { category = it } }
-                Text("${shown.size} result(s)", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Muted, fontSize = 12.sp)
-                AppList(shown, go, "No ${type.lowercase()} match your search.")
             }
         }
     }
@@ -76,7 +117,7 @@ fun LikedAppsScreen(back: () -> Unit, go: (String) -> Unit) {
     val liked = load(Unit) { fetch { likedApps() } }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Liked apps", back)
-        LoadedContent(liked) { AppList(it, go, "You have not liked any apps yet.") }
+        LoadedContent(liked) { AppGrid(it, go, "You have not liked any apps yet.") }
     }
 }
 
@@ -86,6 +127,7 @@ fun DeveloperProfileScreen(id: String, back: () -> Unit, go: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Developer", back)
         LoadedContent(profile) { developer ->
+            val columns = gridColumns()
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Panel {
@@ -98,7 +140,9 @@ fun DeveloperProfileScreen(id: String, back: () -> Unit, go: (String) -> Unit) {
                     }
                 }
                 item { SectionLabel("Published") }
-                items(developer.publishedApps, key = { it._id }) { app -> AppRow(app, onClick = { go("app/${app._id}") }) }
+                items(developer.publishedApps.chunked(columns)) { row ->
+                    GridRow(row, columns) { app, modifier -> AppCard(app, modifier, { go("app/${app._id}") }) }
+                }
             }
         }
     }

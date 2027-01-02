@@ -12,7 +12,8 @@ val appVersion = metadata["version"] as String
 require(Regex("^\\d+\\.\\d+\\.\\d+$").matches(appVersion)) {
     "metadata.json version must use MAJOR.MINOR.PATCH"
 }
-val versionCodeValue = appVersion.split(".").let {
+// A build named 1.1.0 (code 10100) was withdrawn. The offset lets later 1.0.x builds install over it.
+val versionCodeValue = 100_000 + appVersion.split(".").let {
     it[0].toInt() * 10000 + it[1].toInt() * 100 + it[2].toInt()
 }
 
@@ -22,6 +23,25 @@ val storePasswordValue = env("ZAPPS_KEYSTORE_PASSWORD")
 val keyAliasValue = env("ZAPPS_KEY_ALIAS")
 val keyPasswordValue = env("ZAPPS_KEY_PASSWORD")
 val hasReleaseSigning = listOf(storeFilePath, storePasswordValue, keyAliasValue, keyPasswordValue).all { it != null }
+
+// Push is on when app/google-services.json is present; the file is read directly, without the plugin.
+fun firebaseValues(): Map<String, String> {
+    val file = file("google-services.json")
+    val empty = listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").associateWith { "" }
+    if (!file.exists()) return empty
+    val root = JsonSlurper().parse(file) as Map<*, *>
+    val project = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).map { it as Map<*, *> }.firstOrNull {
+        val info = it["client_info"] as Map<*, *>
+        (info["android_client_info"] as Map<*, *>)["package_name"] == "com.zapps.store"
+    } ?: error("google-services.json has no Android app with package com.zapps.store")
+    return mapOf(
+        "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String,
+        "API_KEY" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String,
+        "PROJECT_ID" to project["project_id"] as String,
+        "SENDER_ID" to project["project_number"] as String
+    )
+}
 
 android {
     namespace = "com.zapps.store"
@@ -34,7 +54,9 @@ android {
         versionCode = versionCodeValue
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resValue("string", "account_type", "com.zapps.store")
         buildConfigField("String", "API_BASE_URL", "\"https://zappsstore.onrender.com/\"")
+        firebaseValues().forEach { (name, value) -> buildConfigField("String", "FIREBASE_$name", "\"$value\"") }
     }
 
     signingConfigs {
@@ -51,6 +73,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            resValue("string", "account_type", "com.zapps.store.debug")
             versionNameSuffix = "-debug"
         }
         release {
@@ -77,6 +100,8 @@ kotlin {
 }
 
 dependencies {
+    // Firebase pulls in an old Fragment that breaks the permission request API.
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -96,6 +121,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.work.runtime)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)

@@ -380,11 +380,13 @@ private fun ReviewEditor(app: StoreApp, existing: Review?, dismiss: () -> Unit, 
 @Composable
 private fun SimilarApps(app: StoreApp, go: (String) -> Unit) {
     val similar = load(app._id) {
-        fetch { apps() }.filter { it._id != app._id && it.type == app.type && it.category == app.category }.take(4)
+        fetch { apps() }.filter { it._id != app._id && it.type == app.type && it.category == app.category }.take(8)
     }
     val list = similar.data.orEmpty()
     if (list.isNotEmpty()) {
         SectionLabel("Similar")
-        list.forEach { other -> AppRow(other, onClick = { go("app/${other._id}") }) }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list) { other -> AppCard(other, Modifier.width(128.dp), { go("app/${other._id}") }) }
+        }
     }
 }

@@ -8,6 +8,10 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.zapps.store.core.formatBytes
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,14 +70,6 @@ fun NotificationsScreen(go: (String) -> Unit) {
 }
 
 // ── Developer ────────────────────────────────────────────────────────────────
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier) {
-    Panel(modifier) {
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Black, color = Blue)
-        Text(label, color = Muted, fontSize = 12.sp)
-    }
-}
-
 /** An app with its status and the management buttons the signed in role may use. */
 @Composable
 private fun ManagedApp(app: StoreApp, admin: Boolean, open: () -> Unit, changed: () -> Unit) {
@@ -106,31 +102,141 @@ private fun ManagedApp(app: StoreApp, admin: Boolean, open: () -> Unit, changed:
     }
 }
 
+private val metadataTemplate = """
+{
+  "name": "My App",
+  "packageName": "com.example.myapp",
+  "version": "1.0.0",
+  "description": "What the app does.",
+  "category": "Tools",
+  "tags": ["utility"],
+  "ageRating": "3+",
+  "isPaid": false,
+  "price": 0,
+  "currency": "BDT",
+  "containsAds": false,
+  "type": "app"
+}
+""".trim()
+
+private fun repoUrl(app: StoreApp) =
+    app.githubRepoUrl.ifBlank { "https://github.com/${app.githubUsername}/${app.repoName}" }
+
+/** One of the developer's own apps, with everything needed to look after it. */
+@Composable
+private fun DeveloperApp(app: StoreApp, go: (String) -> Unit, changed: () -> Unit) {
+    val context = LocalContext.current
+    val action = rememberAction()
+    var open by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf("") }
+    val live = app.status == "live"
+
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app.icon, app.name, 52)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(app.name, fontWeight = FontWeight.Bold)
+                Text("${app.type} · ${app.category.ifBlank { "no category" }}", color = Muted, fontSize = 11.sp)
+                Text("Release ${app.latestVersion.ifBlank { "none" }} · ${price(app)}", color = Muted, fontSize = 11.sp)
+            }
+            Tag(if (live) "Live" else "In review", if (live) Good else Accent)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("↓ ${app.downloadCount}", color = Blue, fontSize = 12.sp)
+            Text("★ %.1f (%d)".format(app.averageRating, app.reviewCount), color = Accent, fontSize = 12.sp)
+            Text("♥ ${app.likeCount}", color = Blue, fontSize = 12.sp)
+        }
+        if (app.packageName.isBlank()) {
+            Text("! No packageName in metadata.json, so users may not be told about updates.", color = Accent, fontSize = 11.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("NEW RELEASE", Modifier.weight(1f)) { browse(context, repoUrl(app) + "/releases/new") }
+            SecondaryButton(if (open) "LESS" else "MANAGE", Modifier.weight(1f)) { open = !open }
+        }
+        if (open) {
+            SectionLabel("Release files")
+            if (app.downloadFiles.isEmpty()) Text("No files yet. Publish a GitHub release with your builds.", color = Muted, fontSize = 11.sp)
+            app.downloadFiles.forEach { file ->
+                Text("${file.name} · ${file.sizeFormatted.ifBlank { formatBytes(file.size) }}", fontSize = 11.sp)
+            }
+            if (app.packageName.isNotBlank()) Text("Package: ${app.packageName}", color = Muted, fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (live) SecondaryButton("STORE PAGE", Modifier.weight(1f)) { go("app/${app._id}") }
+                SecondaryButton("REPOSITORY", Modifier.weight(1f)) { browse(context, repoUrl(app)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (live) SecondaryButton("UNPUBLISH", Modifier.weight(1f), !action.busy) { confirm = "unpublish" }
+                SecondaryButton("DELETE", Modifier.weight(1f), !action.busy, danger = true) { confirm = "delete" }
+            }
+        }
+    }
+    if (confirm == "unpublish") Confirm("Unpublish ${app.name}?", "It leaves the store until an admin approves it again.", "UNPUBLISH", { confirm = "" }) {
+        action.start { send { unpublish(app._id) }; changed() }
+    }
+    if (confirm == "delete") Confirm("Delete ${app.name}?", "This removes it from the store.", "DELETE", { confirm = "" }) {
+        action.start { send { deleteApp(app._id) }; changed() }
+    }
+}
+
 @Composable
 fun DeveloperDashboard(user: User, back: () -> Unit, go: (String) -> Unit) {
     val context = LocalContext.current
-    val stats = load(Unit) { fetch { devStats() } }
     val apps = load(Unit) { fetch { publishedByMe() } }
-    val reload = { stats.reload(); apps.reload() }
+    var filter by remember { mutableStateOf("All") }
+    var guide by remember { mutableStateOf(false) }
 
-    Page("Developer dashboard", back) {
-        stats.data?.let { s ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Total apps", "${s.totalApps}", Modifier.weight(1f))
-                Stat("Live", "${s.liveApps}", Modifier.weight(1f))
-                Stat("Downloads", "${s.totalDownloads}", Modifier.weight(1f))
+    Page("Developer", back) {
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar(user.avatar, user.name, 52)
+                Column(Modifier.weight(1f)) {
+                    Text(user.name, fontWeight = FontWeight.Bold)
+                    Text(user.githubUserName.ifBlank { "GitHub not connected" }, color = Muted, fontSize = 12.sp)
+                }
+                TextButton({ go("developer/${user._id}") }) { Text("PROFILE") }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("ADD APP") { go("add-app") }
-            SecondaryButton("DOCS") { browse(context, "$WEB_URL/dev/docs") }
-            SecondaryButton("REFRESH", onClick = reload)
-        }
-        SectionLabel("Your apps and games")
         val list = apps.data
-        if (list == null) Text(apps.error ?: "Loading…", color = Muted)
-        else if (list.isEmpty()) Text("You have not submitted anything yet.", color = Muted)
-        else list.forEach { app -> ManagedApp(app, user.isAdmin, { go("app/${app._id}") }, reload) }
+        if (list != null) {
+            val reviews = list.sumOf { it.reviewCount }
+            val rating = if (reviews == 0) 0.0 else list.sumOf { it.averageRating * it.reviewCount } / reviews
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("Apps", "${list.size}", Modifier.weight(1f))
+                Stat("Live", "${list.count { it.status == "live" }}", Modifier.weight(1f), Good)
+                Stat("In review", "${list.count { it.status != "live" }}", Modifier.weight(1f), Accent)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("Downloads", "${list.sumOf { it.downloadCount }}", Modifier.weight(1f))
+                Stat("Rating", "%.1f".format(rating), Modifier.weight(1f), Accent)
+                Stat("Reviews", "$reviews", Modifier.weight(1f))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("+ SUBMIT APP", Modifier.weight(1f)) { go("add-app") }
+            SecondaryButton("REFRESH", Modifier.weight(1f), !apps.loading, onClick = apps.reload)
+        }
+        SectionLabel("My apps and games")
+        Chips(listOf("All", "Live", "In review"), filter) { filter = it }
+        when {
+            list == null && apps.loading -> Text("Loading your apps…", color = Muted)
+            list == null -> Empty(apps.error ?: "Could not load your apps.", "RETRY", apps.reload)
+            list.isEmpty() -> Empty("You have not submitted anything yet.", "SUBMIT YOUR FIRST APP") { go("add-app") }
+            else -> list.filter { filter == "All" || (filter == "Live") == (it.status == "live") }
+                .forEach { app -> DeveloperApp(app, go, apps.reload) }
+        }
+        SectionLabel("Publishing")
+        Panel {
+            Text("1. Add metadata.json to the root of your public GitHub repository.", fontSize = 12.sp)
+            Text("2. Publish a release tagged like 1.0.0 with your APK or installer attached.", fontSize = 12.sp)
+            Text("3. Submit the repository here. An admin reviews it.", fontSize = 12.sp)
+            TextButton({ guide = !guide }) { Text(if (guide) "HIDE metadata.json" else "SHOW metadata.json") }
+            if (guide) {
+                SelectionContainer { Text(metadataTemplate, fontSize = 11.sp, color = Ink) }
+                SecondaryButton("COPY TEMPLATE") { copyText(context, metadataTemplate) }
+            }
+            SecondaryButton("FULL DOCS") { browse(context, "$WEB_URL/dev/docs") }
+            SecondaryButton("DEVELOPER TERMS") { browse(context, "$WEB_URL/dev-terms") }
+        }
     }
 }
 
@@ -171,6 +277,56 @@ fun AddAppScreen(user: User, back: () -> Unit) {
 }
 
 // ── Admin ────────────────────────────────────────────────────────────────────
+@Composable
+fun AdminDashboard(back: () -> Unit, go: (String) -> Unit) {
+    val apps = load(Unit) { fetch { allApps() } }
+    val users = load(Unit) { fetch { users() } }
+    val action = rememberAction()
+    val reload = { apps.reload(); users.reload() }
+
+    Page("Admin", back) {
+        val allApps = apps.data
+        val allUsers = users.data
+        if (allApps == null || allUsers == null) {
+            val error = apps.error ?: users.error
+            if (error == null) Text("Loading…", color = Muted) else Empty(error, "RETRY", reload)
+            return@Page
+        }
+        val waiting = allApps.filter { it.status != "live" }
+        val applicants = allUsers.filter { it.hasAppliedForDeveloperAccount }
+
+        SectionLabel("Overview")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Users", "${allUsers.size}", Modifier.weight(1f))
+            Stat("Developers", "${allUsers.count { it.role == "developer" }}", Modifier.weight(1f))
+            Stat("Disabled", "${allUsers.count { it.status == "disabled" }}", Modifier.weight(1f), Danger)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat("Live apps", "${allApps.size - waiting.size}", Modifier.weight(1f), Good)
+            Stat("Waiting", "${waiting.size}", Modifier.weight(1f), Accent)
+            Stat("Downloads", "${allApps.sumOf { it.downloadCount }}", Modifier.weight(1f))
+        }
+        MenuRow(Icons.Rounded.Group, "Manage users", "${allUsers.size} accounts") { go("admin-users") }
+        MenuRow(Icons.Rounded.Apps, "Manage apps", "${allApps.size} submissions") { go("admin-apps") }
+
+        SectionLabel("Apps waiting for review (${waiting.size})")
+        if (waiting.isEmpty()) Text("Nothing to review.", color = Muted, fontSize = 12.sp)
+        waiting.forEach { app -> ManagedApp(app, true, { go("app/${app._id}") }, reload) }
+
+        SectionLabel("Developer requests (${applicants.size})")
+        if (applicants.isEmpty()) Text("No pending requests.", color = Muted, fontSize = 12.sp)
+        applicants.forEach { applicant ->
+            Panel {
+                Text(applicant.name, fontWeight = FontWeight.Bold)
+                Text("${applicant.email} · ${applicant.githubUserName}", color = Muted, fontSize = 11.sp)
+                PrimaryButton("APPROVE", enabled = !action.busy) {
+                    action.start { send { approveDeveloper(applicant._id) }; reload() }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun AdminAppsScreen(back: () -> Unit, go: (String) -> Unit) {
     val apps = load(Unit) { fetch { allApps() } }

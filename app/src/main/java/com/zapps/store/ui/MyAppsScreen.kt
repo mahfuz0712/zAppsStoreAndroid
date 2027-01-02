@@ -38,6 +38,7 @@ fun MyAppsScreen(go: (String) -> Unit) {
     val context = LocalContext.current
     val catalog = load(Unit) { fetch { apps() } }
     var revision by remember { mutableIntStateOf(0) }
+    val columns = gridColumns()
     ResumeEffect { revision++ }
     val installed by produceState<List<InstalledApp>?>(null, catalog.data, revision) {
         val apps = catalog.data ?: return@produceState
@@ -53,29 +54,27 @@ fun MyAppsScreen(go: (String) -> Unit) {
             val updates = apps.filter { it.hasUpdate }
             val current = apps.filterNot { it.hasUpdate }
             if (apps.isEmpty()) Empty("Apps you install from zApps Store appear here.")
-            else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { SectionLabel(if (updates.isEmpty()) "Everything is up to date" else "${updates.size} update(s) available") }
-                items(updates, key = { "u-${it.app._id}" }) { InstalledRow(it, go) }
+                items(updates.chunked(columns)) { row -> GridRow(row, columns) { item, modifier -> InstalledCard(item, modifier, go) } }
                 if (current.isNotEmpty()) item { SectionLabel("Installed") }
-                items(current, key = { it.app._id }) { InstalledRow(it, go) }
+                items(current.chunked(columns)) { row -> GridRow(row, columns) { item, modifier -> InstalledCard(item, modifier, go) } }
             }
         }
     }
 }
 
 @Composable
-private fun InstalledRow(item: InstalledApp, go: (String) -> Unit) {
+private fun InstalledCard(item: InstalledApp, modifier: Modifier, go: (String) -> Unit) {
     val context = LocalContext.current
     val action = rememberAction()
-    Column {
-        AppRow(item.app, onClick = { go("app/${item.app._id}") }) {
-            if (item.hasUpdate) PrimaryButton("UPDATE", enabled = !action.busy) {
-                action.start { downloadLatest(context, item.app) }
-            } else SecondaryButton("OPEN") { Installed.open(context, item.packageName) }
-        }
+    AppCard(item.app, modifier, { go("app/${item.app._id}") }) {
         Text(
-            if (item.hasUpdate) "${item.versionName} → ${item.app.latestVersion}" else "Version ${item.versionName}",
-            Modifier.padding(start = 4.dp, top = 2.dp), color = Muted, fontSize = 11.sp
+            if (item.hasUpdate) "${item.versionName} → ${item.app.latestVersion}" else "v${item.versionName}",
+            color = if (item.hasUpdate) Accent else Muted, fontSize = 10.sp, maxLines = 1
         )
+        if (item.hasUpdate) PrimaryButton("UPDATE", Modifier.fillMaxWidth(), !action.busy) {
+            action.start { downloadLatest(context, item.app) }
+        } else SecondaryButton("OPEN", Modifier.fillMaxWidth()) { Installed.open(context, item.packageName) }
     }
 }

@@ -28,8 +28,8 @@ import com.zapps.store.data.retrying
 import java.util.concurrent.TimeUnit
 
 const val EXTRA_DESTINATION = "destination"
-private const val UPDATES_CHANNEL = "app_updates"
-private const val ACCOUNT_CHANNEL = "account"
+internal const val UPDATES_CHANNEL = "app_updates"
+internal const val ACCOUNT_CHANNEL = "account"
 
 object Notifications {
     fun createChannels(context: Context) {
@@ -70,12 +70,15 @@ object Notifications {
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val context = applicationContext
-        // Without permission nothing can be shown, so nothing is marked as seen.
-        if (!Notifications.allowed(context)) return Result.success()
         val seen = context.getSharedPreferences("zapps_notified", Context.MODE_PRIVATE)
 
         val catalog = runCatching { retrying { fetch { apps() } } }.getOrElse { return Result.retry() }
-        val updates = Installed.match(context, catalog).filter { it.hasUpdate }
+        val installed = Installed.match(context, catalog)
+        Push.follow(context, installed.map { it.app._id }.toSet())
+        Push.register()
+        // Without permission nothing can be shown, so nothing is marked as seen.
+        if (!Notifications.allowed(context)) return Result.success()
+        val updates = installed.filter { it.hasUpdate }
         val fresh = updates.filter { seen.getString(it.app._id, "") != it.app.latestVersion }
         if (fresh.isNotEmpty()) {
             Notifications.show(
